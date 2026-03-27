@@ -10,7 +10,7 @@
 #
 # Options:
 #   --uninstall, -u   Remove installed skills
-#   --force, -f       Overwrite existing directories (backup first)
+#   --force, -f      Overwrite existing directories (backup first)
 #   --help, -h        Show this help
 
 set -e
@@ -20,7 +20,7 @@ AGENTS_DIR="$HOME/.agents/skills"
 CLAUDE_DIR="$HOME/.claude/skills"
 FORCE=false
 UNINSTALL=false
-MODE="symlink"  # agents | claude | both | symlink
+MODE="symlink"
 
 # ─── Parse Args ─────────────────────────────────────────────
 
@@ -51,10 +51,13 @@ done
 
 # ─── Helpers ────────────────────────────────────────────────
 
+# Install a single skill as symlink to dest_dir
+# Returns 0 on success, 1 on skip
 install_skill() {
     local src="$1"
     local dest_dir="$2"
-    local name=$(basename "$src")
+    local name
+    name=$(basename "$src")
     local target="$dest_dir/$name"
 
     if [ -L "$target" ]; then
@@ -78,6 +81,7 @@ install_skill() {
     return 0
 }
 
+# Remove all repo-managed skill symlinks from a directory
 remove_skills() {
     local dest_dir="$1"
     local label="$2"
@@ -85,7 +89,8 @@ remove_skills() {
 
     for skill_dir in "$REPO_DIR"/skills/obsidian-*/; do
         [ -d "$skill_dir" ] || continue
-        local name=$(basename "$skill_dir")
+        local name
+        name=$(basename "$skill_dir")
         local target="$dest_dir/$name"
 
         if [ -L "$target" ]; then
@@ -94,9 +99,10 @@ remove_skills() {
             ((count++))
         fi
     done
-    return $count
+    echo "  Removed $count skills from $label"
 }
 
+# Show currently installed skills in a directory
 show_installed() {
     local dest_dir="$1"
     local label="$2"
@@ -104,7 +110,7 @@ show_installed() {
     echo ""
     echo "$label:"
     ls -1d "$dest_dir"/obsidian-* 2>/dev/null | while read f; do
-        local name=$(basename "$f")
+        name=$(basename "$f")
         if [ -L "$f" ]; then
             echo "  $name -> $(readlink "$f")"
         else
@@ -117,23 +123,18 @@ show_installed() {
 
 if [ "$UNINSTALL" = true ]; then
     echo "Removing obsidian skills..."
+    echo ""
 
     case "$MODE" in
-        agents|symlink)
-            remove_skills "$AGENTS_DIR" "agents"
-            if [ "$MODE" = "symlink" ]; then
-                remove_skills "$CLAUDE_DIR" "claude"
-            fi
-            ;;
-        claude)
-            remove_skills "$CLAUDE_DIR" "claude"
-            ;;
-        both)
-            remove_skills "$AGENTS_DIR" "agents"
-            remove_skills "$CLAUDE_DIR" "claude"
+        agents)   remove_skills "$AGENTS_DIR" "~/.agents/skills" ;;
+        claude)   remove_skills "$CLAUDE_DIR" "~/.claude/skills" ;;
+        both|symlink)
+            remove_skills "$AGENTS_DIR" "~/.agents/skills"
+            remove_skills "$CLAUDE_DIR" "~/.claude/skills"
             ;;
     esac
 
+    echo ""
     echo "Done."
     exit 0
 fi
@@ -160,32 +161,29 @@ for skill_dir in "$REPO_DIR"/skills/obsidian-*/; do
             ;;
         both)
             mkdir -p "$AGENTS_DIR" "$CLAUDE_DIR"
-            local_ok=true
-            install_skill "$skill_dir" "$AGENTS_DIR" && ((installed++)) || { ((skipped++)); local_ok=false; }
-            if [ "$local_ok" = true ]; then
-                install_skill "$skill_dir" "$CLAUDE_DIR" && ((installed++)) || ((skipped++))
-            fi
+            install_skill "$skill_dir" "$AGENTS_DIR" && ((installed++)) || ((skipped++))
+            install_skill "$skill_dir" "$CLAUDE_DIR" && ((installed++)) || ((skipped++))
             ;;
         symlink)
             mkdir -p "$AGENTS_DIR" "$CLAUDE_DIR"
             if install_skill "$skill_dir" "$AGENTS_DIR"; then
                 ((installed++))
-                # Symlink from claude -> agents
-                local name=$(basename "$skill_dir")
-                local claude_target="$CLAUDE_DIR/$name"
-                local agents_target="$AGENTS_DIR/$name"
+                # Now symlink from ~/.claude/skills -> ~/.agents/skills
+                sk_name=$(basename "$skill_dir")
+                claude_link="$CLAUDE_DIR/$sk_name"
+                agents_link="$AGENTS_DIR/$sk_name"
 
-                if [ -L "$claude_target" ]; then
-                    rm "$claude_target"
-                elif [ -d "$claude_target" ] && [ "$FORCE" = true ]; then
-                    mv "$claude_target" "$claude_target.bak.$(date +%Y%m%d%H%M%S)"
-                elif [ -d "$claude_target" ]; then
-                    echo "  Skipped symlink: $name (claude dir exists, use --force)"
+                if [ -L "$claude_link" ]; then
+                    rm "$claude_link"
+                elif [ -d "$claude_link" ] && [ "$FORCE" = true ]; then
+                    mv "$claude_link" "$claude_link.bak.$(date +%Y%m%d%H%M%S)"
+                elif [ -d "$claude_link" ]; then
+                    echo "  Skipped symlink: $sk_name (claude dir exists, use --force)"
                     ((skipped++))
                     continue
                 fi
-                ln -s "$agents_target" "$claude_target"
-                echo "  Linked: claude/$name -> agents/$name"
+                ln -s "$agents_link" "$claude_link"
+                echo "  Linked: claude/$sk_name -> agents/$sk_name"
             else
                 ((skipped++))
             fi
