@@ -6,8 +6,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../obsidian-skills-shared/scripts/common/utils.sh"
-source "$SCRIPT_DIR/../obsidian-skills-shared/scripts/common/obsidian-helpers.sh"
+source "$SCRIPT_DIR/../../obsidian-skills-shared/scripts/common/utils.sh"
+source "$SCRIPT_DIR/../../obsidian-skills-shared/scripts/common/obsidian-helpers.sh"
 
 # --- Configuration ---
 
